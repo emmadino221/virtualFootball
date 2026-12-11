@@ -296,6 +296,10 @@ function getIframeDoc() {
 }
 
 const lastSentHistory = { json: '', at: 0 };
+// "Follow the auto tip": these modes skip rounds the tip marks WAIT. The PLAY / WAIT comes from the
+// server (the same rule the website's chat tips show). Other modes have no tested rule and play as before.
+const TIP_MODES = ['1X2', 'O25', 'GG'];
+
 async function fetchAIData() {
     const empty = { ok: false, targets: [], mode: 'OU', readyWeek: null, roundId: null, results: [], serverSupported: true };
     try {
@@ -386,6 +390,8 @@ async function fetchAIData() {
             readyWeek: data.ready_week || null,
             roundId: data.round_id || null,
             results: Array.isArray(data.results) ? data.results : [],
+            tipSupported: !!data.tip_calls && typeof data.tip_calls === 'object',
+            tipCall: data.tip_calls && typeof data.tip_calls === 'object' ? data.tip_calls[finalMode] ?? null : null,
             // Older servers do not report rounds or website picks; without them a bet cannot
             // be chosen or settled safely.
             serverSupported: 'round_id' in data && 'results' in data && !!data.picks
@@ -587,7 +593,7 @@ async function executeBets(payload) {
 
     const stillPending = await settlePendingBet(payload.results);
 
-    const storage = await chrome.storage.local.get(['botEnabled', 'baseStake', 'takeProfit', 'stopLoss', 'maxLossStreak', 'maxStake', 'minOdds', 'totalProfit', 'localLossStreak', 'streakLoss', 'lastBetMark', 'licenseKey']);
+    const storage = await chrome.storage.local.get(['botEnabled', 'baseStake', 'takeProfit', 'stopLoss', 'maxLossStreak', 'maxStake', 'minOdds', 'totalProfit', 'localLossStreak', 'streakLoss', 'lastBetMark', 'licenseKey', 'followTip']);
     if (!storage.botEnabled) return;
     if (storage.baseStake === undefined || storage.baseStake === '' ||
         storage.maxLossStreak === undefined || storage.maxLossStreak === '' ||
@@ -644,6 +650,16 @@ async function executeBets(payload) {
     if (targets.length !== market.picks) {
         updateOverlayStatus(`No ${market.name} pick this round`, 'info');
         return;
+    }
+    // Follow the auto tip: bet only rounds the tip marks PLAY. No bet means the stake and the loss
+    // streak stay where they are. Without a call (old server, missing confidence) nothing is bet.
+    if (storage.followTip === 'on' && TIP_MODES.includes(targetMode)) {
+        if (!payload.tipSupported) { updateOverlayStatus('Server update needed for Follow the auto tip', 'error'); return; }
+        if (payload.tipCall !== 'PLAY') {
+            updateOverlayWeek(currentWeekStr);
+            updateOverlayStatus(`🔴 WAIT – auto tip skips this ${market.name} round`, 'info');
+            return;
+        }
     }
 
     document.getElementById('matches-list').innerHTML = '';

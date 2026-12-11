@@ -125,6 +125,23 @@ def picks_by_mode():
         "O25": [t for t in current_live_targets if t.get("is_o25_target")],
     }
 
+# Follow the auto tip: PLAY / WAIT for the extension's single-pick modes. The same rule the website
+# shows (balls49 virtual-football.js CALL_FROM), from the backtest of 11 December 2026 on about 9,400
+# saved rounds a market: higher model confidence won more often in both halves of the history.
+# Modes not listed (Over 1.5, NG, Under 1.5) have no tested rule; the extension plays them as before.
+TIP_PLAY_FROM = {"1X2": ("ai_confidence", 54), "O25": ("over25_confidence", 60), "GG": ("ai_confidence_gg", 58)}
+
+def tip_calls(picks):
+    calls = {}
+    for mode, (field, play_from) in TIP_PLAY_FROM.items():
+        chosen = picks.get(mode) or []
+        try:
+            value = float(chosen[0].get(field)) if len(chosen) == 1 else None
+        except (TypeError, ValueError):
+            value = None
+        calls[mode] = None if value is None else ("PLAY" if value >= play_from else "WAIT")
+    return calls
+
 def loss_streaks():
     return {"OU": current_loss_streak_ou, "O25": current_loss_streak_o25, "UN": current_loss_streak_un,
             "1X2": current_loss_streak_1x2, "GG": current_loss_streak_gg, "NG": current_loss_streak_ng}
@@ -144,13 +161,16 @@ def sync_ext():
     if chat_id: authorized_chat_ids.add(chat_id)
     cmds = sessions.sync(request.headers.get("X-License-Key"), data, chat_id)
     ready_week = current_ready_week
+    picks = picks_by_mode()
     return jsonify({
         "ready_week": ready_week,
         "round_id": current_round_id if ready_week else None,
         "results": recent_results[-RECENT_RESULTS_KEPT:],
         # The bot bets the same picks the website publishes. Extensions older than 2.2 read
         # the legacy target lists, which stay empty so they can never bet a different market.
-        "picks": picks_by_mode(),
+        "picks": picks,
+        # PLAY / WAIT per mode for "Follow the auto tip" (extension 3.7); null = no call.
+        "tip_calls": tip_calls(picks),
         "targets_ou": [], "targets_1x2": [], "targets_gg": [],
         "loss_streak_ou": current_loss_streak_ou,
         "loss_streak_1x2": current_loss_streak_1x2,

@@ -16,12 +16,13 @@ document.addEventListener('DOMContentLoaded', () => {
         maxStake: document.getElementById('max-stake-limit'),
         minOdds: document.getElementById('min-odds-limit'),
         chatId: document.getElementById('chat-id-input'),
-        bettingMode: document.getElementById('betting-mode')
+        bettingMode: document.getElementById('betting-mode'),
+        followTip: document.getElementById('follow-tip')
     };
     
     let isRunning = false;
 
-    chrome.storage.local.get(['botEnabled', 'licenseKey', 'baseStake', 'takeProfit', 'stopLoss', 'maxLossStreak', 'maxStake', 'minOdds', 'chatId', 'totalProfit', 'bettingMode'], (res) => {
+    chrome.storage.local.get(['botEnabled', 'licenseKey', 'baseStake', 'takeProfit', 'stopLoss', 'maxLossStreak', 'maxStake', 'minOdds', 'chatId', 'totalProfit', 'bettingMode', 'followTip'], (res) => {
         isRunning = !!res.botEnabled;
         if (res.licenseKey !== undefined) inputs.licenseKey.value = res.licenseKey;
         if (res.baseStake !== undefined) inputs.baseStake.value = res.baseStake;
@@ -32,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (res.minOdds) inputs.minOdds.value = res.minOdds;
         if (res.chatId !== undefined) inputs.chatId.value = res.chatId;
         if (res.bettingMode !== undefined) inputs.bettingMode.value = res.bettingMode;
+        inputs.followTip.value = res.followTip === 'on' ? 'on' : 'off';
         
         updateProfitUI(res.totalProfit || 0);
         updateUI();
@@ -53,7 +55,8 @@ document.addEventListener('DOMContentLoaded', () => {
             maxStake: parseFloat(inputs.maxStake.value) || 0,
             minOdds: parseFloat(inputs.minOdds.value) || 0,
             chatId: inputs.chatId.value.trim(),
-            bettingMode: inputs.bettingMode.value
+            bettingMode: inputs.bettingMode.value,
+            followTip: inputs.followTip.value === 'on' ? 'on' : 'off'
         };
 
         if (!conf.licenseKey) {

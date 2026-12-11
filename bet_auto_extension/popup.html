@@ -65,6 +65,7 @@
 
         .input-group { margin-bottom: 12px; }
         .input-group:last-child { margin-bottom: 0; }
+        .input-help { display: block; margin-top: 4px; font-size: 11px; line-height: 1.4; opacity: .75; }
         .input-group label { 
             display: block; 
             font-size: 12px; 
@@ -178,6 +179,14 @@
                 <option value="NG">🛡️ NG Single</option>
                 <option value="UN">🔻 Under 1.5 Single</option>
             </select>
+        </div>
+        <div class="input-group">
+            <label for="follow-tip">🤖 Follow the auto tip</label>
+            <select id="follow-tip">
+                <option value="off">Off – play every pick</option>
+                <option value="on">On – skip WAIT rounds</option>
+            </select>
+            <small class="input-help">Works for Win, Over 2.5 and GG. Over 1.5, NG and Under 1.5 have no PLAY / WAIT and play every pick.</small>
         </div>
         <div class="input-group">
             <label>Telegram Chat ID (Optional)</label>

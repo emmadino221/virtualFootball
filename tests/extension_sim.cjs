@@ -213,6 +213,24 @@ const BET = ',place,confirm,close';
     assert.equal(store.pendingBet, null);
     page.options = realOptions; page.overOdds = ['1.30', '1.35']; store.botEnabled = true;
 
+    // Follow the auto tip: Win, Over 2.5 and GG bet only on PLAY; a WAIT round is skipped with the
+    // stake and the loss streak unchanged. Other modes play every pick.
+    store.followTip = 'on'; store.pendingBet = null; store.localLossStreak = 2; store.streakLoss = 200;
+    const tip = (p, call) => ({ ...p, tipSupported: true, tipCall: call });
+    nextWeek();
+    assert.equal(await run(tip(payload('1X2', 'f1', [B]), 'WAIT')), '');
+    assert.equal(store.pendingBet, null);
+    assert.equal(store.localLossStreak, 2);
+    assert.equal(store.streakLoss, 200);
+    assert.equal(await run(tip(payload('1X2', 'f1', [B]), null)), '', 'no call: no bet');
+    assert.equal(await run({ ...payload('GG', 'f1', [A]), tipSupported: false }), '', 'old server: no bet');
+    assert.equal(await run(tip(payload('1X2', 'f1', [B]), 'PLAY')), 'TOT:AWAY' + BET);
+    store.pendingBet = null; nextWeek();
+    assert.equal(await run(tip(payload('OU', 'f2', [A, B]), null)), 'ASV:Over_Under_1_5:OVER,TOT:Over_Under_1_5:OVER' + BET, 'Over 1.5 has no tip rule');
+    store.pendingBet = null; nextWeek(); store.followTip = 'off';
+    assert.equal(await run(tip(payload('GG', 'f3', [A]), 'WAIT')), 'ASV:GG' + BET, 'switched off: every pick');
+    store.pendingBet = null; store.localLossStreak = 0; store.streakLoss = 0;
+
     // Server without website picks: never bets.
     nextWeek(); page.ticketVisible = true; store.botEnabled = true;
     assert.equal(await run({ ...payload('GG', 'r13', [A]), serverSupported: false }), '');

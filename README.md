@@ -70,7 +70,7 @@ Every call needs the `X-License-Key` header.
 
 | Route | Use |
 | --- | --- |
-| `POST /sync` | Main call. Returns the round id, `picks` for `OU`, `UN`, `1X2`, `GG`, `NG`, recent `results`, and pending Telegram commands. |
+| `POST /sync` | Main call. Returns the round id, `picks` for `OU`, `UN`, `1X2`, `GG`, `NG`, `O25`, `tip_calls` (PLAY / WAIT for `1X2` at 54%+, `O25` at 60%+, `GG` at 58%+ confidence; the same rule as the website's chat tips), recent `results`, and pending Telegram commands. Extension 3.7's "Follow the auto tip" bets only PLAY rounds in those modes. |
 | `GET /get_bets` | Used by the popup to check the server and the key. |
 | `GET /is_week_ready` | Tells the extension whether the round's picks are ready. |
 | `POST /send_receipt` | The extension reports a settled bet so Telegram can show it. |
