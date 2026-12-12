@@ -304,7 +304,7 @@ async function fetchAIData() {
     const empty = { ok: false, targets: [], mode: 'OU', readyWeek: null, roundId: null, results: [], serverSupported: true };
     try {
         const st = await chrome.storage.local.get(['botEnabled', 'baseStake', 'takeProfit', 'stopLoss', 'totalProfit', 'bettingMode', 'licenseKey', 'chatId',
-            'localLossStreak', 'streakLoss', 'winStreak', 'maxWinStreak', 'maxLossStreakRec', 'maxLossStreak', 'maxStake', 'minOdds', 'pendingBet', 'betHistory']);
+            'localLossStreak', 'streakLoss', 'winStreak', 'maxWinStreak', 'maxLossStreakRec', 'maxLossStreak', 'maxStake', 'minOdds', 'pendingBet', 'betHistory', 'followTip']);
         // The history is sent when it changes, and at least once a minute in case the server restarted.
         const historyJson = JSON.stringify((st.betHistory || []).slice(0, 30));
         const sendHistory = historyJson !== lastSentHistory.json || Date.now() - lastSentHistory.at > 60000;
@@ -323,6 +323,7 @@ async function fetchAIData() {
                 stopLoss: st.stopLoss || 0,
                 totalProfit: st.totalProfit || 0,
                 bettingMode: currentMode,
+                followTip: st.followTip === 'on',      // shown on the owner's monitor
                 chatId: st.chatId || '',
                 // Reported for the website dashboard; the server keeps it per licence key.
                 localLossStreak: st.localLossStreak || 0,

@@ -29,6 +29,12 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.sessions.status(B)["state"]["bettingMode"], "GG")
         self.assertEqual(self.sessions.status(A)["delivered"][0]["type"], "STOP")
 
+    def test_follow_tip_is_kept_only_as_true_or_false(self):
+        self.assertEqual(clean_state({"followTip": True})["followTip"], True)
+        self.assertEqual(clean_state({"followTip": False})["followTip"], False)
+        self.assertNotIn("followTip", clean_state({"followTip": "on"}))
+        self.assertNotIn("followTip", clean_state({}))
+
     def test_online_and_pending_reflect_the_last_sync(self):
         self.assertFalse(self.sessions.status(A)["online"])
         self.sessions.sync(A, {})

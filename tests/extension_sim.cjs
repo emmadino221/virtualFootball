@@ -4,6 +4,7 @@ const vm = require('vm');
 const assert = require('assert');
 
 const store = {};
+const sent = [];
 let clock = 1_800_000_000_000;
 const clicks = [];
 const page = { week: 'Week 5', ticketVisible: true, overOdds: ['1.30', '1.35'], ggOdds: '1.90', ngOdds: '1.80', homeOdds: '2.10',
@@ -71,8 +72,8 @@ const ctx = {
     chrome: { storage: { local: {
         get: async keys => Object.fromEntries(keys.filter(k => k in store).map(k => [k, store[k]])),
         set: async obj => { Object.assign(store, JSON.parse(JSON.stringify(obj))); }
-    } } },
-    fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+    } }, runtime: { getManifest: () => ({ version: 'test' }) } },
+    fetch: async (url, init) => { if (init?.body) sent.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({}) }; },
     MouseEvent: class { constructor(type) { this.type = type; } }, Event: class { constructor(type) { this.type = type; } },
     ResizeObserver: class { observe() {} },
     setInterval() {}, setTimeout: (fn, ms) => { clock += ms; setImmediate(fn); },
@@ -81,7 +82,7 @@ const ctx = {
 vm.createContext(ctx);
 // Chrome loads api-base.js before content.js (manifest.json).
 vm.runInContext(fs.readFileSync(require('path').join(require('path').dirname(process.argv[2]), 'api-base.js'), 'utf8'), ctx);
-vm.runInContext(fs.readFileSync(process.argv[2], 'utf8') + '\nglobalThis.executeBets = executeBets;', ctx);
+vm.runInContext(fs.readFileSync(process.argv[2], 'utf8') + '\nglobalThis.executeBets = executeBets; globalThis.fetchAIData = fetchAIData;', ctx);
 
 const A = { home_team: 'ASV', away_team: 'LEE', prediction: 'HOME' };
 const B = { home_team: 'TOT', away_team: 'EVE', prediction: 'AWAY' };
@@ -230,6 +231,10 @@ const BET = ',place,confirm,close';
     store.pendingBet = null; nextWeek(); store.followTip = 'off';
     assert.equal(await run(tip(payload('GG', 'f3', [A]), 'WAIT')), 'ASV:GG' + BET, 'switched off: every pick');
     store.pendingBet = null; store.localLossStreak = 0; store.streakLoss = 0;
+
+    // The sync tells the server whether Follow the auto tip is on (shown on the owner's monitor).
+    store.followTip = 'on'; await ctx.fetchAIData(); assert.equal(sent.at(-1).followTip, true);
+    store.followTip = 'off'; await ctx.fetchAIData(); assert.equal(sent.at(-1).followTip, false);
 
     // Server without website picks: never bets.
     nextWeek(); page.ticketVisible = true; store.botEnabled = true;
