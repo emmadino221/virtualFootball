@@ -297,8 +297,11 @@ function getIframeDoc() {
 
 const lastSentHistory = { json: '', at: 0 };
 // "Follow the auto tip": these modes skip rounds the tip marks WAIT. The PLAY / WAIT comes from the
-// server (the same rule the website's chat tips show). Other modes have no tested rule and play as before.
-const TIP_MODES = ['1X2', 'O25', 'GG'];
+// server (the same rules the website's chat tips show). NG has no rule and plays as before.
+const TIP_MODES = ['1X2', 'O25', 'GG', 'OU', 'UN'];
+// Over 1.5 and Under 1.5 got their rules later: a server that does not call them yet leaves them
+// playing every pick, as they did before.
+const LATER_TIP_MODES = ['OU', 'UN'];
 
 async function fetchAIData() {
     const empty = { ok: false, targets: [], mode: 'OU', readyWeek: null, roundId: null, results: [], serverSupported: true };
@@ -393,6 +396,7 @@ async function fetchAIData() {
             results: Array.isArray(data.results) ? data.results : [],
             tipSupported: !!data.tip_calls && typeof data.tip_calls === 'object',
             tipCall: data.tip_calls && typeof data.tip_calls === 'object' ? data.tip_calls[finalMode] ?? null : null,
+            tipModes: data.tip_calls && typeof data.tip_calls === 'object' ? Object.keys(data.tip_calls) : [],
             // Older servers do not report rounds or website picks; without them a bet cannot
             // be chosen or settled safely.
             serverSupported: 'round_id' in data && 'results' in data && !!data.picks
@@ -654,7 +658,8 @@ async function executeBets(payload) {
     }
     // Follow the auto tip: bet only rounds the tip marks PLAY. No bet means the stake and the loss
     // streak stay where they are. Without a call (old server, missing confidence) nothing is bet.
-    if (storage.followTip === 'on' && TIP_MODES.includes(targetMode)) {
+    const tipRuleHere = TIP_MODES.includes(targetMode) && !(LATER_TIP_MODES.includes(targetMode) && !(payload.tipModes || []).includes(targetMode));
+    if (storage.followTip === 'on' && tipRuleHere) {
         if (!payload.tipSupported) { updateOverlayStatus('Server update needed for Follow the auto tip', 'error'); return; }
         if (payload.tipCall !== 'PLAY') {
             updateOverlayWeek(currentWeekStr);

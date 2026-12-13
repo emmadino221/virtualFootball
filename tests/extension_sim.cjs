@@ -227,7 +227,16 @@ const BET = ',place,confirm,close';
     assert.equal(await run({ ...payload('GG', 'f1', [A]), tipSupported: false }), '', 'old server: no bet');
     assert.equal(await run(tip(payload('1X2', 'f1', [B]), 'PLAY')), 'TOT:AWAY' + BET);
     store.pendingBet = null; nextWeek();
-    assert.equal(await run(tip(payload('OU', 'f2', [A, B]), null)), 'ASV:Over_Under_1_5:OVER,TOT:Over_Under_1_5:OVER' + BET, 'Over 1.5 has no tip rule');
+    assert.equal(await run(tip(payload('OU', 'f2', [A, B]), null)), 'ASV:Over_Under_1_5:OVER,TOT:Over_Under_1_5:OVER' + BET, 'a server without an Over 1.5 rule: plays as before');
+    // A server with the Over 1.5 and Under 1.5 rules: they follow the tip too.
+    const newTip = (p, call) => ({ ...tip(p, call), tipModes: ['1X2', 'OU', 'O25', 'GG', 'UN'] });
+    store.pendingBet = null; nextWeek();
+    assert.equal(await run(newTip(payload('OU', 'f2b', [A, B]), 'WAIT')), '', 'Over 1.5 WAIT: no bet');
+    assert.equal(store.pendingBet, null);
+    assert.equal(await run(newTip(payload('UN', 'f2b', [B]), null)), '', 'Under 1.5 without a call yet: no bet');
+    assert.equal(await run(newTip(payload('OU', 'f2b', [A, B]), 'PLAY')), 'ASV:Over_Under_1_5:OVER,TOT:Over_Under_1_5:OVER' + BET, 'Over 1.5 PLAY: bets');
+    store.pendingBet = null; nextWeek();
+    assert.equal(await run(newTip(payload('NG', 'f2c', [A]), null)), 'ASV:NG' + BET, 'NG has no rule: plays every pick');
     store.pendingBet = null; nextWeek(); store.followTip = 'off';
     assert.equal(await run(tip(payload('GG', 'f3', [A]), 'WAIT')), 'ASV:GG' + BET, 'switched off: every pick');
     store.pendingBet = null; store.localLossStreak = 0; store.streakLoss = 0;

@@ -97,6 +97,8 @@ current_loss_streak_1x2 = 0
 current_loss_streak_gg = 0
 current_loss_streak_ng = 0
 current_loss_streak_un = 0
+# The newest settled Under 1.5 round, WIN or LOSS (None until one settles): Under 1.5's PLAY / WAIT.
+last_un_result = None
 current_loss_streak_o25 = 0
 # Under 1.5 has no model of its own: every round the pick is the match with the
 # lowest Over 1.5 confidence, whatever that confidence is.
@@ -125,21 +127,29 @@ def picks_by_mode():
         "O25": [t for t in current_live_targets if t.get("is_o25_target")],
     }
 
-# Follow the auto tip: PLAY / WAIT for the extension's single-pick modes. The same rule the website
-# shows (balls49 virtual-football.js CALL_FROM), from the backtest of 11 December 2026 on about 9,400
-# saved rounds a market: higher model confidence won more often in both halves of the history.
-# Modes not listed (Over 1.5, NG, Under 1.5) have no tested rule; the extension plays them as before.
-TIP_PLAY_FROM = {"1X2": ("ai_confidence", 54), "O25": ("over25_confidence", 60), "GG": ("ai_confidence_gg", 58)}
+# Follow the auto tip: PLAY / WAIT per mode, the same rules the website shows (balls49
+# virtual-football.js). Backtests on about 9,400 saved rounds a market:
+#  - 11 December 2026: higher confidence won more in both halves of the history: Win (1X2) 54%+,
+#    Over 2.5 60%+, GG 58%+.
+#  - 13 December 2026, added at the owner's request although the test could not tell them from chance:
+#    Over 1.5 when both picks are at 79%+, and Under 1.5 after an Under 1.5 round that won.
+# NG has no rule; the extension plays it as before.
+TIP_PLAY_FROM = {"1X2": ("ai_confidence", 54), "OU": ("over15_confidence", 79), "O25": ("over25_confidence", 60), "GG": ("ai_confidence_gg", 58)}
+TIP_PICK_COUNT = {"OU": 2}
 
-def tip_calls(picks):
+def tip_calls(picks, last_un_result=None):
     calls = {}
     for mode, (field, play_from) in TIP_PLAY_FROM.items():
         chosen = picks.get(mode) or []
         try:
-            value = float(chosen[0].get(field)) if len(chosen) == 1 else None
+            # Over 1.5 is two picks bet together: the lower confidence decides.
+            value = min(float(t.get(field)) for t in chosen) if len(chosen) == TIP_PICK_COUNT.get(mode, 1) else None
         except (TypeError, ValueError):
             value = None
         calls[mode] = None if value is None else ("PLAY" if value >= play_from else "WAIT")
+    # Under 1.5: confidence made no difference; PLAY only after the last Under 1.5 round won.
+    has_under = len(picks.get("UN") or []) == 1
+    calls["UN"] = {"WIN": "PLAY", "LOSS": "WAIT"}.get(last_un_result) if has_under else None
     return calls
 
 def loss_streaks():
@@ -170,7 +180,7 @@ def sync_ext():
         # the legacy target lists, which stay empty so they can never bet a different market.
         "picks": picks,
         # PLAY / WAIT per mode for "Follow the auto tip" (extension 3.7); null = no call.
-        "tip_calls": tip_calls(picks),
+        "tip_calls": tip_calls(picks, last_un_result),
         "targets_ou": [], "targets_1x2": [], "targets_gg": [],
         "loss_streak_ou": current_loss_streak_ou,
         "loss_streak_1x2": current_loss_streak_1x2,
@@ -303,7 +313,7 @@ def queue_for_chat(req_chat_id, kind, value=None):
     return len(keys)
 
 def handle_telegram_command(text, req_chat_id):
-    global current_loss_streak_ou, current_loss_streak_1x2, current_loss_streak_gg, current_loss_streak_ng, current_loss_streak_un, current_loss_streak_o25
+    global current_loss_streak_ou, current_loss_streak_1x2, current_loss_streak_gg, current_loss_streak_ng, current_loss_streak_un, current_loss_streak_o25, last_un_result
     cmd = text.lower().split(); main_cmd = cmd[0]
     control = {"/stop": ("STOP", "🛑 <b>COMMAND RECEIVED:</b> Bot Kill-Switch Activated."),
                "/start": ("START", "🟢 <b>COMMAND RECEIVED:</b> Bot Armed."),
@@ -321,6 +331,7 @@ def handle_telegram_command(text, req_chat_id):
         if main_cmd == "/reset" and req_chat_id in ADMIN_CHAT_IDS:
             # Server-side market streaks are shared by everyone; only an admin chat resets them.
             current_loss_streak_ou = current_loss_streak_1x2 = current_loss_streak_gg = current_loss_streak_ng = current_loss_streak_un = current_loss_streak_o25 = 0
+            last_un_result = None
         if not queue_for_chat(req_chat_id, kind, value):
             send_telegram_message("⚠️ <b>No connected extension</b> is linked to this chat. Save this chat ID in the extension popup first.", req_chat_id); return
         send_telegram_message(reply.format(value=value), req_chat_id)
@@ -620,6 +631,7 @@ if "result_o25" not in acc_cols: cursor.execute("ALTER TABLE weekly_accumulators
 conn.commit()
 for acc_row in reversed(cursor.execute("SELECT website_round, week, result_ou, result_1x2, result_gg, result_ng, result_un, result_o25 FROM weekly_accumulators WHERE website_round IS NOT NULL ORDER BY id DESC LIMIT ?", (RECENT_RESULTS_KEPT,)).fetchall()):
     recent_results.append({"round_id": acc_row[0], "week": acc_row[1], "ou": acc_row[2], "1x2": acc_row[3], "gg": acc_row[4], "ng": acc_row[5], "un": acc_row[6], "o25": acc_row[7]})
+    if acc_row[6] in ("WIN", "LOSS"): last_un_result = acc_row[6]  # oldest first: the newest settled round wins
 
 options = webdriver.ChromeOptions()
 options.add_argument("--disable-gpu")
@@ -685,7 +697,7 @@ while True:
                 if acca_ou != "N/A": current_loss_streak_ou = 0 if acca_ou == "WIN" else current_loss_streak_ou + 1
                 if acca_gg != "N/A": current_loss_streak_gg = 0 if acca_gg == "WIN" else current_loss_streak_gg + 1
                 if acca_ng != "N/A": current_loss_streak_ng = 0 if acca_ng == "WIN" else current_loss_streak_ng + 1
-                if acca_un != "N/A": current_loss_streak_un = 0 if acca_un == "WIN" else current_loss_streak_un + 1
+                if acca_un != "N/A": current_loss_streak_un = 0 if acca_un == "WIN" else current_loss_streak_un + 1; last_un_result = acca_un
                 if acca_o25 != "N/A": current_loss_streak_o25 = 0 if acca_o25 == "WIN" else current_loss_streak_o25 + 1
 
                 cursor.execute("INSERT INTO weekly_accumulators (timestamp, week, result_1x2, result_ou, result_gg, result_ng, result_un, result_o25, website_round) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), tracked_week, acca_1x2, acca_ou, acca_gg, acca_ng, acca_un, acca_o25, old_state.get("website_round")))
