@@ -34,6 +34,8 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(clean_state({"followTip": False})["followTip"], False)
         self.assertNotIn("followTip", clean_state({"followTip": "on"}))
         self.assertNotIn("followTip", clean_state({}))
+        self.assertEqual(clean_state({"tipSide": "WAIT"})["tipSide"], "WAIT")
+        self.assertNotIn("tipSide", clean_state({"tipSide": "maybe"}))
 
     def test_online_and_pending_reflect_the_last_sync(self):
         self.assertFalse(self.sessions.status(A)["online"])

@@ -33,7 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (res.minOdds) inputs.minOdds.value = res.minOdds;
         if (res.chatId !== undefined) inputs.chatId.value = res.chatId;
         if (res.bettingMode !== undefined) inputs.bettingMode.value = res.bettingMode;
-        inputs.followTip.value = res.followTip === 'on' ? 'on' : 'off';
+        inputs.followTip.value = ['on', 'wait'].includes(res.followTip) ? res.followTip : 'off';
         
         updateProfitUI(res.totalProfit || 0);
         updateUI();
@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
             minOdds: parseFloat(inputs.minOdds.value) || 0,
             chatId: inputs.chatId.value.trim(),
             bettingMode: inputs.bettingMode.value,
-            followTip: inputs.followTip.value === 'on' ? 'on' : 'off'
+            followTip: ['on', 'wait'].includes(inputs.followTip.value) ? inputs.followTip.value : 'off'
         };
 
         if (!conf.licenseKey) {

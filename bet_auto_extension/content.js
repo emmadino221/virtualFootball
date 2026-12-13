@@ -326,7 +326,8 @@ async function fetchAIData() {
                 stopLoss: st.stopLoss || 0,
                 totalProfit: st.totalProfit || 0,
                 bettingMode: currentMode,
-                followTip: st.followTip === 'on',      // shown on the owner's monitor
+                followTip: st.followTip === 'on' || st.followTip === 'wait',      // shown on the owner's monitor
+                tipSide: st.followTip === 'wait' ? 'WAIT' : st.followTip === 'on' ? 'PLAY' : null,
                 chatId: st.chatId || '',
                 // Reported for the website dashboard; the server keeps it per licence key.
                 localLossStreak: st.localLossStreak || 0,
@@ -656,14 +657,17 @@ async function executeBets(payload) {
         updateOverlayStatus(`No ${market.name} pick this round`, 'info');
         return;
     }
-    // Follow the auto tip: bet only rounds the tip marks PLAY. No bet means the stake and the loss
-    // streak stay where they are. Without a call (old server, missing confidence) nothing is bet.
+    // Follow the auto tip: bet only rounds the tip marks PLAY (setting 'on'), or only rounds it marks
+    // WAIT (setting 'wait'). No bet means the stake and the loss streak stay where they are. Without a
+    // call (old server, missing confidence) nothing is bet.
+    const tipSide = storage.followTip === 'on' ? 'PLAY' : storage.followTip === 'wait' ? 'WAIT' : null;
     const tipRuleHere = TIP_MODES.includes(targetMode) && !(LATER_TIP_MODES.includes(targetMode) && !(payload.tipModes || []).includes(targetMode));
-    if (storage.followTip === 'on' && tipRuleHere) {
+    if (tipSide && tipRuleHere) {
         if (!payload.tipSupported) { updateOverlayStatus('Server update needed for Follow the auto tip', 'error'); return; }
-        if (payload.tipCall !== 'PLAY') {
+        if (payload.tipCall !== tipSide) {
             updateOverlayWeek(currentWeekStr);
-            updateOverlayStatus(`🔴 WAIT – auto tip skips this ${market.name} round`, 'info');
+            const said = payload.tipCall === 'PLAY' ? '🟢 PLAY' : payload.tipCall === 'WAIT' ? '🔴 WAIT' : 'No tip';
+            updateOverlayStatus(`${said} – set to bet ${tipSide} rounds only, skipping this ${market.name} round`, 'info');
             return;
         }
     }

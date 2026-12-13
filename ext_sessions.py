@@ -64,6 +64,8 @@ def clean_state(data):
         state["bettingMode"] = data["bettingMode"]
     if isinstance(data.get("followTip"), bool):
         state["followTip"] = data["followTip"]
+    if data.get("tipSide") in ("PLAY", "WAIT"):
+        state["tipSide"] = data["tipSide"]
     for field in NUMBER_FIELDS:
         if field in data:
             number = _number(data[field])

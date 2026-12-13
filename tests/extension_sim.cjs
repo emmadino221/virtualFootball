@@ -244,6 +244,17 @@ const BET = ',place,confirm,close';
     // The sync tells the server whether Follow the auto tip is on (shown on the owner's monitor).
     store.followTip = 'on'; await ctx.fetchAIData(); assert.equal(sent.at(-1).followTip, true);
     store.followTip = 'off'; await ctx.fetchAIData(); assert.equal(sent.at(-1).followTip, false);
+    assert.equal(sent.at(-1).tipSide, null);
+    store.followTip = 'wait'; await ctx.fetchAIData(); assert.equal(sent.at(-1).followTip, true); assert.equal(sent.at(-1).tipSide, 'WAIT');
+
+    // WAIT rounds only: bets the rounds the tip marks WAIT and skips PLAY rounds, stake unchanged.
+    store.pendingBet = null; store.localLossStreak = 1; store.streakLoss = 100; nextWeek();
+    assert.equal(await run(tip(payload('1X2', 'w1', [B]), 'PLAY')), '', 'PLAY round skipped');
+    assert.equal(store.pendingBet, null);
+    assert.equal(store.localLossStreak, 1);
+    assert.equal(await run(tip(payload('1X2', 'w1', [B]), null)), '', 'no call: no bet');
+    assert.equal(await run(tip(payload('1X2', 'w1', [B]), 'WAIT')), 'TOT:AWAY' + BET, 'WAIT round bet');
+    store.pendingBet = null; store.localLossStreak = 0; store.streakLoss = 0; store.followTip = 'off';
 
     // Server without website picks: never bets.
     nextWeek(); page.ticketVisible = true; store.botEnabled = true;
