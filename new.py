@@ -3,6 +3,7 @@ import uuid
 from over15_model import predict as predict_over15
 from over25_model import predict as predict_over25, recent_totals as over25_history
 from gg_odds_model import predict as predict_gg_odds
+from price_picks import WIN_RULE, pick_over15, pick_win
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
@@ -129,12 +130,12 @@ def picks_by_mode():
 
 # Follow the auto tip: PLAY / WAIT per mode, the same rules the website shows (balls49
 # virtual-football.js). Backtests on about 9,400 saved rounds a market:
-#  - 11 December 2026: higher confidence won more in both halves of the history: Win (1X2) 54%+,
-#    Over 2.5 60%+, GG 58%+.
+#  - 11 December 2026: higher confidence won more in both halves of the history: Over 2.5 60%+, GG 58%+.
+#  - 25 December 2026: Win (1X2) is chosen from the match odds (price_picks.py) and plays at 52%+.
 #  - 13 December 2026, added at the owner's request although the test could not tell them from chance:
 #    Over 1.5 when both picks are at 79%+, and Under 1.5 after an Under 1.5 round that won.
 # NG has no rule; the extension plays it as before.
-TIP_PLAY_FROM = {"1X2": ("ai_confidence", 54), "OU": ("over15_confidence", 79), "O25": ("over25_confidence", 60), "GG": ("ai_confidence_gg", 58)}
+TIP_PLAY_FROM = {"1X2": ("ai_confidence", 52), "OU": ("over15_confidence", 79), "O25": ("over25_confidence", 60), "GG": ("ai_confidence_gg", 58)}
 TIP_PICK_COUNT = {"OU": 2}
 
 def tip_calls(picks, last_un_result=None):
@@ -619,7 +620,7 @@ cursor.execute("CREATE TABLE IF NOT EXISTS matches (id INTEGER PRIMARY KEY AUTOI
 cursor.execute("CREATE TABLE IF NOT EXISTS weekly_accumulators (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT, week TEXT, result_1x2 TEXT, result_ou TEXT)")
 cursor.execute("PRAGMA table_info(matches)")
 existing_columns = [row[1] for row in cursor.fetchall()]
-for col, col_type in [("confidence_over15", "REAL"), ("goals15", "TEXT"), ("website_markets", "TEXT"), ("website_round", "TEXT"), ("confidence_gg", "REAL"), ("prediction_ou", "TEXT"), ("prediction_ou_status", "TEXT"), ("prediction_gg", "TEXT"), ("over_15_odds", "REAL"), ("gg_odds", "REAL"), ("ng_odds", "REAL"), ("under_15_odds", "REAL"), ("confidence_over25", "REAL")]:
+for col, col_type in [("confidence_over15", "REAL"), ("goals15", "TEXT"), ("website_markets", "TEXT"), ("website_round", "TEXT"), ("confidence_gg", "REAL"), ("prediction_ou", "TEXT"), ("prediction_ou_status", "TEXT"), ("prediction_gg", "TEXT"), ("over_15_odds", "REAL"), ("gg_odds", "REAL"), ("ng_odds", "REAL"), ("under_15_odds", "REAL"), ("confidence_over25", "REAL"), ("win_rule", "TEXT")]:
     if col not in existing_columns: cursor.execute(f"ALTER TABLE matches ADD COLUMN {col} {col_type}")
 cursor.execute("PRAGMA table_info(weekly_accumulators)")
 acc_cols = [row[1] for row in cursor.fetchall()]
@@ -741,12 +742,22 @@ while True:
                 valid = [m for m in scored if m.get("model_valid")]
                 def rank(items, field, count):
                     return sorted(items, key=lambda m: (-float(m[field]), m["home_team"], m["away_team"]))[:count]
-                selected_win = rank([m for m in valid if m["prediction"] in {"HOME", "AWAY"} and float(m[{"HOME": "home_odds", "AWAY": "away_odds"}[m["prediction"]]]) > 1.70], "ai_confidence", 1)
+                # Win: the likeliest team by the match odds. The model's choice is only a fallback.
+                price_win = pick_win(scored)
+                if price_win:
+                    m, side, chance = price_win
+                    m["prediction"] = side; m["ai_confidence"] = chance; m["win_rule"] = WIN_RULE
+                selected_win = [price_win[0]] if price_win else rank([m for m in valid if m["prediction"] in {"HOME", "AWAY"} and float(m[{"HOME": "home_odds", "AWAY": "away_odds"}[m["prediction"]]]) > 1.70], "ai_confidence", 1)
                 selected_gg = rank([m for m in valid if m["prediction_gg"] == "GG"], "ai_confidence_gg", 1)
                 selected_ng = rank([m for m in valid if m["prediction_gg"] == "NG"], "ai_confidence_gg", 1)
                 selected_over = rank([m for m in scored if m["over15_confidence"] is not None and m["over15_confidence"] >= 60], "over15_confidence", 2)
                 if len(selected_over) != 2:
                     selected_over = []
+                # Over 1.5: the two likeliest matches by their own price, when every match has one.
+                price_over = pick_over15(scored)
+                if price_over:
+                    selected_over = [m for m, _ in price_over]
+                    for m, chance in price_over: m["over15_confidence"] = chance
                 selected_under = [m for m in rank([m for m in scored if m["over15_confidence"] is not None and m not in selected_over], "over15_confidence", len(scored))[-1:]]
                 # Over 2.5: the round's single most likely 3+ goal match, only at 50% or more.
                 selected_over25 = rank([m for m in scored if m["over25_confidence"] is not None and m["over25_confidence"] >= OVER25_MIN_CONFIDENCE], "over25_confidence", 1)
@@ -758,7 +769,7 @@ while True:
                     m["is_shortlisted"] = bool(m["website_markets"])
                     if m["is_shortlisted"]: current_live_targets.append(m)
                     week_state["all_targets"].append(m)
-                    try: cursor.execute("INSERT INTO matches (home_team, away_team, home_odds, draw_odds, away_odds, over_15_odds, under_15_odds, gg_odds, ng_odds, prediction, prediction_ou, prediction_gg, timestamp, week, live_score, match_status, is_shortlisted, confidence, confidence_gg, website_round, website_markets, confidence_over15, goals15, confidence_over25) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (m["home_team"], m["away_team"], m["home_odds"], m["draw_odds"], m["away_odds"], m["over_15_odds"], m["under_15_odds"] or None, m["gg_odds"], m["ng_odds"], m["prediction"], "OVER 1.5", m["prediction_gg"], datetime.now().strftime("%Y-%m-%d %H:%M:%S"), current_week, "0 - 0", "UPCOMING", m["is_shortlisted"], m["ai_confidence"], m["ai_confidence_gg"] if m.get("model_valid") else None, website_round, json.dumps(m["website_markets"]), m["over15_confidence"], ("OVER" if m["over15_confidence"] >= 50 and not m["is_un_target"] else "UNDER") if m["over15_confidence"] is not None else None, m["over25_confidence"]))
+                    try: cursor.execute("INSERT INTO matches (home_team, away_team, home_odds, draw_odds, away_odds, over_15_odds, under_15_odds, gg_odds, ng_odds, prediction, prediction_ou, prediction_gg, timestamp, week, live_score, match_status, is_shortlisted, confidence, confidence_gg, website_round, website_markets, confidence_over15, goals15, confidence_over25, win_rule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (m["home_team"], m["away_team"], m["home_odds"], m["draw_odds"], m["away_odds"], m["over_15_odds"], m["under_15_odds"] or None, m["gg_odds"], m["ng_odds"], m["prediction"], "OVER 1.5", m["prediction_gg"], datetime.now().strftime("%Y-%m-%d %H:%M:%S"), current_week, "0 - 0", "UPCOMING", m["is_shortlisted"], m["ai_confidence"], m["ai_confidence_gg"] if m.get("model_valid") else None, website_round, json.dumps(m["website_markets"]), m["over15_confidence"], ("OVER" if m["over15_confidence"] >= 50 and not m["is_un_target"] else "UNDER") if m["over15_confidence"] is not None else None, m["over25_confidence"], m.get("win_rule")))
                     except Exception: pass
                 conn.commit()
 

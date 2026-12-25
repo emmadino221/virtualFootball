@@ -16,11 +16,11 @@ NONE = {"1X2": None, "OU": None, "O25": None, "GG": None, "UN": None}
 
 class TipCallsTest(unittest.TestCase):
     def test_cut_offs_match_the_website(self):
-        self.assertEqual(namespace["TIP_PLAY_FROM"], {"1X2": ("ai_confidence", 54), "OU": ("over15_confidence", 79),
+        self.assertEqual(namespace["TIP_PLAY_FROM"], {"1X2": ("ai_confidence", 52), "OU": ("over15_confidence", 79),
                                                       "O25": ("over25_confidence", 60), "GG": ("ai_confidence_gg", 58)})
 
     def test_play_and_wait(self):
-        picks = {"1X2": [{"ai_confidence": 54.0}], "O25": [{"over25_confidence": 59.99}], "GG": [{"ai_confidence_gg": 71.2}],
+        picks = {"1X2": [{"ai_confidence": 52.0}], "O25": [{"over25_confidence": 59.99}], "GG": [{"ai_confidence_gg": 71.2}],
                  "OU": [{"over15_confidence": 85}, {"over15_confidence": 79}], "NG": [{"ai_confidence_gg": 90}], "UN": [{}]}
         self.assertEqual(tip_calls(picks, "WIN"), {"1X2": "PLAY", "OU": "PLAY", "O25": "WAIT", "GG": "PLAY", "UN": "PLAY"})
 

@@ -38,6 +38,8 @@ round and nothing downstream chooses again.
 | `over25_model.py`, `train_model_over25.py` | The Over 2.5 goals model and its trainer: 1X2 odds, the Over 1.5 price, each team's last 10 matches and the two teams' last 5 meetings. The trained file `ai_brain_over25.pkl` is not in Git; it is created on the VPS. |
 | `gg_odds_model.py`, `train_model_gg_odds.py` | GG/NG model that uses only the 1X2 odds, and its trainer. When its file `ai_brain_gg_odds.pkl` (not in Git, created on the VPS) exists, it replaces the older GG/NG model. |
 | `train_model.py`, `train_model_gg.py` | Trainers for the Win model (`ai_brain.pkl`) and the GG/NG model (`ai_brain_gg.pkl`). Both model files are in Git. |
+| `price_picks.py` | Chooses the Win and Over 1.5 picks from the bookmaker's prices (since 25 December 2026). |
+| `price_backtest.py` | Read-only test of price-based picks against the live picks. Changes nothing. |
 | `evaluate_models.py` | Read-only report: how the published predictions have done and whether another model type would rank matches better. Changes nothing. |
 | `auto_trainer.py` | Retrains the models on a timer. It has no systemd service; it only runs if started by hand. |
 | `deploy/` | VPS installer, the two systemd services, the Nginx routes and an example environment file. See `DEPLOYMENT.md`. |
@@ -46,12 +48,12 @@ round and nothing downstream chooses again.
 
 | Market | Rule | Picks |
 | --- | --- | --- |
-| Over 1.5 | The two highest Over 1.5 confidences, each at least 60%. Fewer than two means the round is skipped. | 2 or 0 |
+| Over 1.5 | The two likeliest matches by the Over/Under 1.5 price, each at least 60%. If any match has no price, the two highest model confidences of at least 60%. Fewer than two means the round is skipped. | 2 or 0 |
 | Over 2.5 | The highest Over 2.5 confidence of the round, only at 50% or more. Wins on 3+ goals. Website, Telegram and the extension's Over 2.5 Single mode. | 1 or 0 |
 | Under 1.5 | The match with the lowest Over 1.5 confidence, whatever the percentage. Never one of the Over picks. | 1 |
 | GG | Highest-confidence GG prediction. | 1 or 0 |
 | NG | Highest-confidence NG prediction. | 1 or 0 |
-| Win | Highest-confidence HOME or AWAY whose odds are above 1.70. | 1 or 0 |
+| Win | The likeliest HOME or AWAY by the match odds, among teams with odds above 1.70. | 1 or 0 |
 
 Under 1.5 has no model of its own. It depends on the Over 1.5 model file: if
 that file is missing there are no Over picks and no Under picks.
@@ -70,7 +72,7 @@ Every call needs the `X-License-Key` header.
 
 | Route | Use |
 | --- | --- |
-| `POST /sync` | Main call. Returns the round id, `picks` for `OU`, `UN`, `1X2`, `GG`, `NG`, `O25`, `tip_calls` (PLAY / WAIT for `1X2` at 54%+, `O25` at 60%+, `GG` at 58%+ confidence; the same rule as the website's chat tips), recent `results`, and pending Telegram commands. Extension 3.7's "Follow the auto tip" bets only PLAY rounds in those modes. |
+| `POST /sync` | Main call. Returns the round id, `picks` for `OU`, `UN`, `1X2`, `GG`, `NG`, `O25`, `tip_calls` (PLAY / WAIT for `1X2` at 52%+, `O25` at 60%+, `GG` at 58%+ confidence; the same rule as the website's chat tips), recent `results`, and pending Telegram commands. Extension 3.7's "Follow the auto tip" bets only PLAY rounds in those modes. |
 | `GET /get_bets` | Used by the popup to check the server and the key. |
 | `GET /is_week_ready` | Tells the extension whether the round's picks are ready. |
 | `POST /send_receipt` | The extension reports a settled bet so Telegram can show it. |
