@@ -144,8 +144,18 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // Asked inside the popup: Chrome's own confirm() box does not fit in an extension popup and freezes it.
+    const resetAsk = document.getElementById('reset-ask'), resetCancel = document.getElementById('reset-cancel');
+    function askReset(asking) {
+        resetAsk.hidden = asking;
+        document.getElementById('reset-confirm').hidden = !asking;
+        (asking ? resetCancel : resetAsk).focus();
+    }
+    resetAsk.addEventListener('click', () => askReset(true));
+    resetCancel.addEventListener('click', () => askReset(false));
+
     resetBtn.addEventListener('click', () => {
-        if (!confirm('Clear the profit, losing streak, licence key, stakes and limits?')) return;
+        askReset(false);
         chrome.storage.local.set({ 
             totalProfit: 0, pendingBet: null, winStreak: 0, maxWinStreak: 0, 
             maxLossStreakRec: 0, localLossStreak: 0, streakLoss: 0, lastBetMark: null,

@@ -61,6 +61,9 @@ input.is-missing { border-color: var(--red); }
 #save-btn:hover { background: var(--brand-hover); }
 .btn-outline { width: 100%; min-height: 38px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--red); font-weight: 600; }
 .btn-outline:hover { border-color: var(--red); }
+#reset-confirm { display: grid; gap: 8px; }
+#reset-cancel { color: var(--ink); }
+.btn-red { min-height: 38px; border: 0; border-radius: 6px; background: #b91c1c; color: #fff; font-weight: 700; }
 #alert-msg, #unsaved-note { margin-bottom: 8px; font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--second); }
 #alert-msg { color: var(--brand); }
 #alert-msg.is-error { color: var(--red); }

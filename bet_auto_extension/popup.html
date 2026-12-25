@@ -75,7 +75,14 @@
                 <label class="field">Colours<select id="theme-select" data-instant><option value="auto">Same as computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
             </div>
             <div class="block">
-                <button id="reset-btn" class="btn-outline" type="button">Clear everything</button>
+                <button id="reset-ask" class="btn-outline" type="button">Clear everything</button>
+                <div id="reset-confirm" hidden>
+                    <strong>Clear everything now?</strong>
+                    <div class="two">
+                        <button id="reset-cancel" class="btn-outline" type="button">Keep it</button>
+                        <button id="reset-btn" class="btn-red" type="button">Yes, clear it</button>
+                    </div>
+                </div>
                 <p class="note">Clears the profit, losing streak, licence key, stakes and limits. You will need to enter them again.</p>
             </div>
         </section>

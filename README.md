@@ -116,7 +116,7 @@ shared market loss streaks.
   page, with tabs for Over 1.5, Under 1.5, GG, NG and Win.
 - Rules and feed format: `balls49/docs/29-virtual-football-markets.md`.
 
-### Chrome extension (`bet_auto_extension/`, version 3.11)
+### Chrome extension (`bet_auto_extension/`, version 3.12)
 
 - `popup.html`, `popup.css`, `popup.js`: licence key, base stake, take profit, stop loss,
   max loss streak, max stake, min total odds, Telegram chat id and the mode.

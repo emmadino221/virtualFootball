@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Virtual Football Auto",
-  "version": "3.11",
+  "version": "3.12",
   "description": "Places the virtual football picks for you, with your own stake and limits.",
   "permissions": [
     "activeTab", 
