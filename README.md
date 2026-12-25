@@ -116,9 +116,9 @@ shared market loss streaks.
   page, with tabs for Over 1.5, Under 1.5, GG, NG and Win.
 - Rules and feed format: `balls49/docs/29-virtual-football-markets.md`.
 
-### Chrome extension (`bet_auto_extension/`, version 3.3)
+### Chrome extension (`bet_auto_extension/`, version 3.11)
 
-- `popup.html`, `popup.js`: licence key, base stake, take profit, stop loss,
+- `popup.html`, `popup.css`, `popup.js`: licence key, base stake, take profit, stop loss,
   max loss streak, max stake, min total odds, Telegram chat id and the mode.
 - `content.js`: runs on `vsmobile.bet9ja.com`. Every 3 seconds it calls
   `/sync`, and for a new round it opens the market tab, ticks the picks, checks

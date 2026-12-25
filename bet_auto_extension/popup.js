@@ -6,6 +6,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const profitDisplay = document.getElementById('profit-display');
     const resetBtn = document.getElementById('reset-btn');
     const alertMsg = document.getElementById('alert-msg');
+    const streakDisplay = document.getElementById('streak-display');
+    const unsavedNote = document.getElementById('unsaved-note');
     
     const inputs = {
         licenseKey: document.getElementById('license-key'),
@@ -22,7 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     let isRunning = false;
 
-    chrome.storage.local.get(['botEnabled', 'licenseKey', 'baseStake', 'takeProfit', 'stopLoss', 'maxLossStreak', 'maxStake', 'minOdds', 'chatId', 'totalProfit', 'bettingMode', 'followTip'], (res) => {
+    chrome.storage.local.get(['botEnabled', 'licenseKey', 'baseStake', 'takeProfit', 'stopLoss', 'maxLossStreak', 'maxStake', 'minOdds', 'chatId', 'totalProfit', 'bettingMode', 'followTip', 'localLossStreak'], (res) => {
         isRunning = !!res.botEnabled;
         if (res.licenseKey !== undefined) inputs.licenseKey.value = res.licenseKey;
         if (res.baseStake !== undefined) inputs.baseStake.value = res.baseStake;
@@ -35,15 +37,75 @@ document.addEventListener('DOMContentLoaded', () => {
         if (res.bettingMode !== undefined) inputs.bettingMode.value = res.bettingMode;
         inputs.followTip.value = ['on', 'wait'].includes(res.followTip) ? res.followTip : 'off';
         
-        updateProfitUI(res.totalProfit || 0);
+        updateProfitUI(res.totalProfit || 0, res.localLossStreak);
         updateUI();
+        showTipNote();
+        if (!res.licenseKey) showTab('account');      // the first thing a new member needs
     });
 
+    let alertTimer = null;
     function showAlert(msg, isError = false) {
         alertMsg.textContent = msg;
-        alertMsg.style.color = isError ? "#ef4444" : "#10b981";
-        setTimeout(() => { alertMsg.textContent = ""; }, 4000);
+        alertMsg.className = isError ? 'is-error' : '';
+        clearTimeout(alertTimer);
+        alertTimer = setTimeout(() => { alertMsg.textContent = ''; }, isError ? 8000 : 4000);
     }
+
+    // Two tabs: Play and Account.
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    function showTab(name) {
+        for (const tab of tabs) {
+            const chosen = tab.dataset.tab === name;
+            tab.setAttribute('aria-selected', String(chosen));
+            tab.tabIndex = chosen ? 0 : -1;
+            document.getElementById(`tab-${tab.dataset.tab}`).hidden = !chosen;
+        }
+        document.getElementById('tab-body').scrollTop = 0;
+    }
+    for (const tab of tabs) {
+        tab.addEventListener('click', () => showTab(tab.dataset.tab));
+        tab.addEventListener('keydown', (event) => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+            const other = tabs.find(t => t !== tab);
+            showTab(other.dataset.tab);
+            other.focus();
+        });
+    }
+
+    // Marks the empty boxes that must be filled in and opens the tab of the first one.
+    function missingInput() {
+        const needed = [inputs.licenseKey, inputs.baseStake, inputs.takeProfit, inputs.stopLoss, inputs.maxLossStreak];
+        const missing = needed.filter(input => !input.value.trim());
+        needed.forEach(input => input.classList.toggle('is-missing', missing.includes(input)));
+        if (missing.length) showTab(missing[0] === inputs.licenseKey ? 'account' : 'play');
+        return missing.length > 0;
+    }
+
+    document.getElementById('tab-body').addEventListener('input', (event) => {
+        event.target.classList.remove('is-missing');
+        if (event.target.closest('[data-instant]')) return;
+        unsavedNote.hidden = false;
+        showTipNote();
+    });
+
+    function showTipNote() {
+        const mode = inputs.bettingMode.value, tip = inputs.followTip.value;
+        const weaker = ['OU', 'UN'].includes(mode) ? ' The rule for this bet is weaker than the others.' : '';
+        document.getElementById('tip-note').textContent = tip === 'off' ? 'Bets every pick the website publishes.'
+            : mode === 'NG' ? 'NG has no PLAY or WAIT tip, so every NG pick is still played.'
+            : tip === 'on' ? 'Skips rounds the tip marks WAIT. The stake and losing streak stay as they are.' + weaker
+            : 'Skips rounds the tip marks PLAY. In past results WAIT rounds won less often than PLAY rounds.' + weaker;
+    }
+
+    // Colours: the website's light and dark themes. Follows the computer until one is chosen.
+    const themeSelect = document.getElementById('theme-select');
+    function applyTheme(theme) {
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+        else delete document.documentElement.dataset.theme;
+    }
+    themeSelect.value = localStorage.getItem('virtual_theme') || 'auto';
+    applyTheme(themeSelect.value);
+    themeSelect.addEventListener('change', () => { localStorage.setItem('virtual_theme', themeSelect.value); applyTheme(themeSelect.value); });
 
     saveBtn.addEventListener('click', () => {
         const conf = {
@@ -60,26 +122,30 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         if (!conf.licenseKey) {
-            showAlert("⚠️ License Key is required.", true);
+            missingInput();
+            showAlert('Enter your licence key.', true);
             return;
         }
 
         if (conf.minOdds && conf.minOdds <= 1) {
-            showAlert("⚠️ Min Total Odds must be above 1.", true);
+            showAlert('Lowest total odds must be above 1.', true);
             return;
         }
 
         if (isNaN(conf.baseStake) || isNaN(conf.takeProfit) || isNaN(conf.stopLoss) || isNaN(conf.maxLossStreak)) {
-            showAlert("⚠️ Please fill in all numeric fields correctly.", true);
+            missingInput();
+            showAlert('Fill in the stake, stop loss, take profit and losses in a row.', true);
             return;
         }
 
         chrome.storage.local.set(conf, () => {
-            showAlert("✅ Configuration Saved!");
+            unsavedNote.hidden = true;
+            showAlert('Settings saved.');
         });
     });
 
     resetBtn.addEventListener('click', () => {
+        if (!confirm('Clear the profit, losing streak, licence key, stakes and limits?')) return;
         chrome.storage.local.set({ 
             totalProfit: 0, pendingBet: null, winStreak: 0, maxWinStreak: 0, 
             maxLossStreakRec: 0, localLossStreak: 0, streakLoss: 0, lastBetMark: null,
@@ -94,8 +160,9 @@ document.addEventListener('DOMContentLoaded', () => {
         inputs.stopLoss.value = '';
         inputs.maxLossStreak.value = '';
         
-        updateProfitUI(0);
-        showAlert("🔄 System Reset. All fields cleared.");
+        updateProfitUI(0, 0);
+        unsavedNote.hidden = true;
+        showAlert('Everything is cleared.');
     });
 
     toggleBtn.addEventListener('click', () => {
@@ -107,8 +174,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const mls = inputs.maxLossStreak.value;
 
             if (!lk || !bs || !tp || !sl || !mls) {
-                showAlert("⚠️ Please fill out all fields and click SAVE before starting.", true);
+                missingInput();
+                showAlert('Fill in the marked boxes and save before you start.', true);
                 return; 
+            }
+            // Betting uses the saved settings, so never start with others on the screen.
+            if (!unsavedNote.hidden) {
+                showAlert('Save your changes before you start.', true);
+                return;
             }
             chrome.storage.local.set({ botEnabled: true, localLossStreak: 0, streakLoss: 0 });
         } else {
@@ -116,26 +189,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    function updateProfitUI(amount) {
+    function updateProfitUI(amount, lossStreak = 0) {
         profitDisplay.textContent = amount >= 0 ? `+₦${amount.toFixed(2)}` : `-₦${Math.abs(amount).toFixed(2)}`;
-        profitDisplay.style.color = amount > 0 ? '#10b981' : amount < 0 ? '#ef4444' : '#f59e0b';
+        profitDisplay.className = amount > 0 ? 'is-up' : amount < 0 ? 'is-down' : '';
+        streakDisplay.textContent = lossStreak || 0;
     }
 
     function updateUI() {
-        if (isRunning) {
-            toggleBtn.innerHTML = "⏹ STOP AUTO-BET";
-            toggleBtn.className = "btn btn-stop";
-            botStatus.textContent = "Bot: ARMED 🟢";
-        } else {
-            toggleBtn.innerHTML = "▶ ENABLE AUTO-BET";
-            toggleBtn.className = "btn btn-start";
-            botStatus.textContent = "Bot: OFF 🔴";
-        }
+        toggleBtn.textContent = isRunning ? 'Stop' : 'Start';
+        toggleBtn.className = isRunning ? 'is-on' : '';
+        botStatus.textContent = isRunning ? 'Running' : 'Stopped';
+        botStatus.className = isRunning ? 'is-on' : '';
+    }
+
+    function showServer(text, bad) {
+        serverStatus.textContent = text;
+        serverStatus.className = bad ? 'is-bad' : '';
     }
 
     setInterval(async () => {
-        chrome.storage.local.get(['totalProfit', 'botEnabled', 'licenseKey'], async (res) => {
-            updateProfitUI(res.totalProfit || 0);
+        chrome.storage.local.get(['totalProfit', 'botEnabled', 'licenseKey', 'localLossStreak'], async (res) => {
+            updateProfitUI(res.totalProfit || 0, res.localLossStreak);
             if (isRunning !== !!res.botEnabled) {
                 isRunning = !!res.botEnabled;
                 updateUI();
@@ -146,19 +220,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     headers: { 'X-License-Key': res.licenseKey || '' }
                 });
                 
-                if (response.status === 401) {
-                    serverStatus.textContent = "🔴 Invalid License Key";
-                    serverStatus.style.color = "#ef4444";
-                } else if (!response.ok) {
-                    serverStatus.textContent = "🔴 Server Error (" + response.status + ")";
-                    serverStatus.style.color = "#ef4444";
-                } else {
-                    serverStatus.textContent = "🟢 Server Linked & Authenticated";
-                    serverStatus.style.color = "#10b981";
-                }
+                if (response.status === 401) showServer(res.licenseKey ? 'This licence key is not accepted.' : 'Enter your licence key and save.', true);
+                else if (!response.ok) showServer(`The server has a problem (error ${response.status}).`, true);
+                else showServer('Connected. Your licence key works.');
             } catch (e) {
-                serverStatus.textContent = "🔴 Server Offline";
-                serverStatus.style.color = "#ef4444";
+                showServer('The server cannot be reached.', true);
             }
         });
     }, 2000);

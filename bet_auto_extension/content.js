@@ -44,156 +44,109 @@ function createOverlay() {
     overlay.id = 'bet-automation-overlay';
     overlay.innerHTML = `
         <div class="overlay-header">
-            <div class="overlay-title">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px; color: #38bdf8;"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>
-                AI-Sniper 
-                <span id="overlay-running-profit">₦0.00</span>
-            </div>
+            <div class="overlay-title"><i class="overlay-dot" id="overlay-dot"></i>Virtual Football</div>
+            <span id="overlay-running-profit">₦0.00</span>
             <div class="overlay-controls">
-                <button id="overlay-minimize">−</button>
-                <button id="overlay-close">✕</button>
+                <button id="overlay-minimize" title="Minimize or open" aria-label="Minimize or open">−</button>
+                <button id="overlay-close" title="Hide until the page reloads" aria-label="Hide until the page reloads">✕</button>
             </div>
         </div>
         <div class="overlay-content">
-            <div class="panel status-panel">
-                <div class="flex-row">
-                    <span class="label">Status:</span>
-                    <span class="status-badge" id="status-text">Initializing...</span>
-                </div>
-                <div class="flex-row mt-1">
-                    <span class="label">Current Week:</span>
-                    <span class="week-text" id="week-text">-</span>
-                </div>
+            <div class="overlay-now">
+                <span id="week-text"></span>
+                <strong id="status-text" role="status">Starting...</strong>
             </div>
-            
-            <div class="panel matches-panel">
-                <div class="panel-title">Active Targets</div>
-                <div class="matches-list" id="matches-list">
-                    <div style="opacity:0.5; font-size:0.9em; text-align:center; padding:10px 0;">No active targets</div>
-                </div>
+            <div id="matches-list"></div>
+            <div class="overlay-money">
+                <div><span>Total odds</span><b id="overlay-odds">0.00</b></div>
+                <div><span>Stake</span><b id="overlay-stake">₦0.00</b></div>
+                <div><span>Win pays</span><b id="overlay-return">₦0.00</b></div>
             </div>
-
-            <div class="panel log-panel">
-                <div class="panel-title">Activity Log</div>
-                <div id="stats-log"></div>
-            </div>
-
-            <div class="panel finance-panel">
-                <div class="fin-row"><span>Total Odds:</span> <span id="overlay-odds" class="highlight-text">0.00</span></div>
-                <div class="fin-row"><span>Next Stake:</span> <span id="overlay-stake" class="highlight-text">₦0.00</span></div>
-                <div class="fin-row return-row"><span>Est. Return:</span> <span id="overlay-return" class="success-text">₦0.00</span></div>
-            </div>
+            <div class="overlay-log"><span>Recent</span><div id="stats-log"></div></div>
         </div>
     `;
 
     const style = document.createElement('style');
+    // Sizes inside the panel are in em and the base follows the panel's width (cqi), so the text
+    // and cards grow and shrink when the panel is resized.
     style.textContent = `
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-        
-        #bet-automation-overlay { 
-            position: fixed; bottom: 20px; right: 20px; 
-            width: 340px; min-width: 260px; max-width: 600px;
-            height: 480px; min-height: 300px; max-height: 80vh;
-            background: rgba(15, 23, 42, 0.95); 
-            backdrop-filter: blur(10px);
-            border-radius: 12px; 
-            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.1); 
-            z-index: 999999; color: #f8fafc; 
-            display: flex; flex-direction: column; 
-            resize: both; overflow: hidden;
-            font-family: 'Inter', system-ui, sans-serif;
-            container-type: inline-size;
-            container-name: overlay;
-        }
+        @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&display=swap');
 
+        #bet-automation-overlay {
+            position: fixed; bottom: 20px; right: 20px; z-index: 999999;
+            display: flex; flex-direction: column; box-sizing: border-box;
+            width: 320px; min-width: 220px; max-width: min(600px, calc(100vw - 16px));
+            height: 430px; min-height: 240px; max-height: 88vh;
+            overflow: hidden; resize: both; container-type: inline-size;
+            border: 1px solid #2c5540; border-radius: 10px; color: #f1f5f2; background: #0a2317;
+            box-shadow: 0 16px 38px rgba(0, 0, 0, .55); font: 500 13px/1.4 Archivo, 'Segoe UI', sans-serif; color-scheme: dark; user-select: none;
+        }
+        #bet-automation-overlay.minimized { height: auto !important; min-height: 0; resize: none; }
         #bet-automation-overlay.minimized .overlay-content { display: none; }
-        
-        /* 🔴 FLUID TYPOGRAPHY BASED ON CONTAINER WIDTH */
-        #bet-automation-overlay * { font-size: clamp(10px, 3.5cqi, 14px); box-sizing: border-box; }
-        
-        .overlay-header { 
-            background: rgba(0, 0, 0, 0.3); padding: 12px 16px; 
-            display: flex; justify-content: space-between; align-items: center; 
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05); 
-            cursor: grab; flex-shrink: 0;
-        }
-        .overlay-header:active { cursor: grabbing; }
-        .overlay-title { font-weight: 700; display: flex; align-items: center; font-size: 1.1em; letter-spacing: -0.02em; }
-        
-        #overlay-running-profit { 
-            margin-left: 10px; padding: 2px 8px; border-radius: 999px; 
-            background: rgba(34, 197, 94, 0.2); color: #4ade80; 
-            font-size: 0.85em; font-weight: 600; border: 1px solid rgba(34, 197, 94, 0.3);
-        }
+        #bet-automation-overlay * { box-sizing: border-box; margin: 0; font-family: inherit; letter-spacing: normal; text-transform: none; }
 
-        .overlay-controls { display: flex; gap: 8px; }
-        .overlay-controls button { 
-            background: rgba(255, 255, 255, 0.1); border: none; color: white; 
-            width: 24px; height: 24px; border-radius: 6px; cursor: pointer; 
-            display: flex; align-items: center; justify-content: center; 
-            transition: all 0.2s; 
+        #bet-automation-overlay .overlay-header, #bet-automation-overlay .overlay-content { font-size: clamp(10px, 4.1cqi, 21px); }
+        #bet-automation-overlay .overlay-header {
+            display: flex; flex-shrink: 0; align-items: center; gap: .6em; padding: .75em .85em; cursor: grab;
+            background: radial-gradient(9em 5em at 100% 0, rgba(226, 246, 233, .28), transparent 70%), radial-gradient(9em 5em at 0 0, rgba(226, 246, 233, .16), transparent 70%), linear-gradient(#071610, #0b3421);
+            border-bottom: 1px solid #2c5540;
         }
-        .overlay-controls button:hover { background: rgba(255, 255, 255, 0.2); }
+        #bet-automation-overlay .overlay-header:active { cursor: grabbing; }
+        #bet-automation-overlay .overlay-title { display: flex; min-width: 0; align-items: center; gap: .5em; color: #fff; font-size: 1.12em; font-weight: 800; white-space: nowrap; }
+        #bet-automation-overlay .overlay-dot { width: .6em; height: .6em; flex-shrink: 0; border-radius: 50%; background: #97a39c; }
+        #bet-automation-overlay .overlay-dot.is-success { background: #4ade80; }
+        #bet-automation-overlay .overlay-dot.is-info { background: #ffd96b; }
+        #bet-automation-overlay .overlay-dot.is-error { background: #ff7b70; }
+        #overlay-running-profit { margin-left: auto; color: #5ee08f; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        #overlay-running-profit.is-down { color: #ff9d94; }
+        #bet-automation-overlay .overlay-controls { display: flex; flex-shrink: 0; gap: .35em; }
+        #bet-automation-overlay .overlay-controls button {
+            display: grid; width: 2em; height: 2em; min-width: 0; min-height: 0; padding: 0; place-items: center; border: 1px solid rgba(255, 255, 255, .3);
+            border-radius: .45em; color: #fff; background: transparent; font-size: .95em; font-weight: 600; line-height: 1; cursor: pointer;
+        }
+        #bet-automation-overlay .overlay-controls button:hover { border-color: #ffd96b; color: #ffd96b; }
+        #bet-automation-overlay .overlay-controls button:focus-visible { outline: 2px solid #ffd96b; outline-offset: 1px; }
 
-        .overlay-content { 
-            flex: 1; overflow-y: auto; padding: 12px; 
-            display: flex; flex-direction: column; gap: 10px; 
-        }
-        
-        /* Custom Scrollbar */
-        .overlay-content::-webkit-scrollbar { width: 4px; }
-        .overlay-content::-webkit-scrollbar-track { background: transparent; }
-        .overlay-content::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
+        #bet-automation-overlay .overlay-content { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: .9em; padding: 1em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3f6b54 transparent; }
+        #bet-automation-overlay .overlay-now span { color: #b3c6bb; font-size: .9em; }
+        #bet-automation-overlay #status-text { display: block; color: #fff; font-size: 1.3em; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+        #bet-automation-overlay #status-text.is-error { color: #ff9d94; }
 
-        .panel { 
-            background: rgba(255, 255, 255, 0.03); 
-            border: 1px solid rgba(255, 255, 255, 0.05); 
-            border-radius: 8px; padding: 10px; 
+        #bet-automation-overlay #matches-list { display: grid; flex-shrink: 0; gap: .5em; }
+        #bet-automation-overlay #matches-list:empty::before { content: 'The next pick shows here.'; padding: 1.3em 0; border: 1px dashed #3f6b54; border-radius: .6em; color: #b3c6bb; text-align: center; }
+        #bet-automation-overlay .match-item {
+            display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .1em .8em; padding: .7em .9em; border-radius: .6em;
+            background: radial-gradient(8em 4em at 100% 0, rgba(226, 246, 233, .2), transparent 70%), linear-gradient(#0e3b26, #0a2c1c); animation: overlay-in .3s ease-out;
         }
-        
-        .panel-title { font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; font-weight: 600; margin-bottom: 8px; }
-        
-        .flex-row { display: flex; justify-content: space-between; align-items: center; }
-        .mt-1 { margin-top: 6px; }
-        .label { color: #94a3b8; font-weight: 500; }
-        
-        .status-badge { padding: 2px 8px; border-radius: 6px; font-weight: 600; background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
-        .week-text { font-weight: 700; color: #facc15; }
-        
-        .matches-panel { flex-grow: 1; display: flex; flex-direction: column; }
-        .matches-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
-        .match-item { 
-            background: rgba(0, 0, 0, 0.2); padding: 8px 10px; border-radius: 6px; 
-            border-left: 3px solid #38bdf8; display: flex; justify-content: space-between; 
-            align-items: center; animation: slideIn 0.3s ease;
-        }
-        @keyframes slideIn { from { opacity: 0; transform: translateX(-5px); } to { opacity: 1; transform: translateX(0); } }
-        
-        .log-panel { max-height: 80px; overflow-y: auto; background: rgba(0,0,0,0.3); }
-        #stats-log { display: flex; flex-direction: column; gap: 4px; }
-        .log-entry { font-family: 'Courier New', Courier, monospace; font-size: 0.85em; color: #cbd5e1; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 4px; }
-        .log-entry:last-child { border-bottom: none; }
+        #bet-automation-overlay .match-teams { color: #fff; font-size: 1.35em; font-weight: 800; line-height: 1.2; }
+        #bet-automation-overlay .match-teams small { padding: 0 .3em; color: #b3c6bb; font-size: .65em; font-weight: 500; }
+        #bet-automation-overlay .match-odds { grid-row: span 2; color: #ffd96b; font-size: 1.6em; font-weight: 800; font-variant-numeric: tabular-nums; }
+        #bet-automation-overlay .match-pick { color: #dbe6df; font-weight: 600; }
+        #bet-automation-overlay .match-item.is-error .match-odds { color: #ff9d94; }
+        #bet-automation-overlay .match-item.is-error .match-pick::after { content: ' (not bet)'; color: #ff9d94; }
+        @keyframes overlay-in { from { opacity: 0; transform: translateY(.5em); } }
 
-        .finance-panel { background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(56, 189, 248, 0.2); }
-        .fin-row { display: flex; justify-content: space-between; margin-bottom: 4px; align-items: center; }
-        .fin-row:last-child { margin-bottom: 0; }
-        .highlight-text { font-weight: 600; color: #e2e8f0; }
-        .return-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.1); }
-        .success-text { color: #4ade80; font-weight: 700; font-size: 1.1em !important; }
+        #bet-automation-overlay .overlay-money { display: grid; flex-shrink: 0; grid-template-columns: auto auto 1fr; gap: 0 1.3em; padding-top: .8em; border-top: 1px solid #2c5540; }
+        #bet-automation-overlay .overlay-money span, #bet-automation-overlay .overlay-log > span { display: block; color: #b3c6bb; font-size: .88em; }
+        #bet-automation-overlay .overlay-money b { display: block; color: #fff; font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; }
+        #bet-automation-overlay .overlay-money #overlay-return { color: #5ee08f; }
+        #bet-automation-overlay .overlay-money small { display: block; color: #dbe6df; font-size: .8em; font-weight: 500; }
+        #bet-automation-overlay .overlay-log { padding-top: .8em; border-top: 1px solid #2c5540; }
+        #bet-automation-overlay .overlay-log:not(:has(.log-entry)) { display: none; }
+        #bet-automation-overlay .log-entry { padding-top: .25em; color: #dbe6df; font-size: .92em; overflow-wrap: anywhere; }
+        @media (prefers-reduced-motion: reduce) { #bet-automation-overlay .match-item { animation: none; } }
     `;
     document.head.appendChild(style);
     document.body.appendChild(overlay);
     
     makeElementDraggable(overlay);
     
-    // 🔴 ResizeObserver for Fluid Typography
-    const ro = new ResizeObserver(entries => {
-        for (let entry of entries) {
-            // Forces the browser to recalculate the container size variables
-            entry.target.style.setProperty('--overlay-width', entry.contentRect.width + 'px');
-        }
-    });
-    ro.observe(overlay);
+    // Hold the top-left corner before the corner is dragged; otherwise the panel, which starts
+    // pinned to the bottom right, grows away from the mouse.
+    overlay.addEventListener('pointerdown', () => {
+        const r = overlay.getBoundingClientRect();
+        Object.assign(overlay.style, { left: `${r.left}px`, top: `${r.top}px`, right: 'auto', bottom: 'auto' });
+    }, { capture: true });
 
     document.getElementById('overlay-minimize').addEventListener('click', () => { overlay.classList.toggle('minimized'); });
     document.getElementById('overlay-close').addEventListener('click', () => { overlay.style.display = 'none'; });
@@ -205,6 +158,7 @@ function makeElementDraggable(element) {
     let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
     const header = element.querySelector('.overlay-header');
     header.onmousedown = (e) => {
+        if (e.target.closest('button')) return;
         e.preventDefault();
         pos3 = e.clientX; pos4 = e.clientY;
         document.onmouseup = () => { document.onmouseup = null; document.onmousemove = null; };
@@ -212,8 +166,9 @@ function makeElementDraggable(element) {
             e.preventDefault();
             pos1 = pos3 - e.clientX; pos2 = pos4 - e.clientY;
             pos3 = e.clientX; pos4 = e.clientY;
-            element.style.top = (element.offsetTop - pos2) + "px";
-            element.style.left = (element.offsetLeft - pos1) + "px";
+            // The header always stays on the screen, so the panel can be dragged back.
+            element.style.top = Math.min(Math.max(element.offsetTop - pos2, 0), window.innerHeight - 40) + "px";
+            element.style.left = Math.min(Math.max(element.offsetLeft - pos1, 60 - element.offsetWidth), window.innerWidth - 60) + "px";
             element.style.bottom = 'auto'; element.style.right = 'auto';
         };
     };
@@ -225,8 +180,8 @@ function updateOverlayStatus(text, type = 'info') {
         const statusEl = document.getElementById('status-text');
         if (statusEl) {
             statusEl.textContent = text;
-            statusEl.style.color = type === 'success' ? '#4ade80' : type === 'error' ? '#f87171' : '#38bdf8';
-            statusEl.style.background = type === 'success' ? 'rgba(74, 222, 128, 0.15)' : type === 'error' ? 'rgba(248, 113, 113, 0.15)' : 'rgba(56, 189, 248, 0.15)';
+            statusEl.className = `is-${type}`;
+            document.getElementById('overlay-dot').className = `overlay-dot is-${type}`;
         }
     } catch (e) { }
 }
@@ -238,9 +193,7 @@ function updateOverlayTotalProfit(amount) {
         const profitEl = document.getElementById('overlay-running-profit');
         if (profitEl) {
             profitEl.textContent = amount >= 0 ? `+₦${amount.toFixed(2)}` : `-₦${Math.abs(amount).toFixed(2)}`;
-            profitEl.style.color = amount >= 0 ? '#4ade80' : '#f87171';
-            profitEl.style.background = amount >= 0 ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)';
-            profitEl.style.borderColor = amount >= 0 ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)';
+            profitEl.className = amount >= 0 ? '' : 'is-down';
         }
     } catch (e) {}
 }
@@ -249,15 +202,16 @@ function addMatchToOverlay(home, away, odds, status = 'success') {
     try {
         const matchList = document.getElementById('matches-list');
         if (!matchList) return;
-        if(matchList.innerHTML.includes("No active targets")) matchList.innerHTML = ''; // Clear placeholder
-        
-        const matchItem = document.createElement('div');
-        matchItem.className = 'match-item';
-        matchItem.style.borderLeftColor = status === 'success' ? '#4ade80' : '#f87171';
-        matchItem.innerHTML = `
-            <span style="font-weight: 500;">${home} v ${away}</span> 
-            <span style="color:#facc15; font-weight:700;">${odds}</span>
-        `;
+        // `odds` reads "[Win pick] 2.10": the pick, then its odds.
+        const [, pick, price] = /^\[(.*)\]\s*(.*)$/.exec(odds) || [null, '', odds];
+        const part = (tag, className, text) => { const node = document.createElement(tag); node.className = className; node.textContent = text; return node; };
+        const matchItem = part('div', `match-item is-${status}`, '');
+        const teams = part('span', 'match-teams', home);
+        teams.appendChild(part('small', '', 'v'));
+        teams.appendChild(document.createTextNode(away));
+        matchItem.appendChild(teams);
+        matchItem.appendChild(part('span', 'match-odds', parseFloat(price) ? parseFloat(price).toFixed(2) : price));
+        matchItem.appendChild(part('span', 'match-pick', pick === 'HOME' ? `Win, ${home}` : pick === 'AWAY' ? `Win, ${away}` : pick));
         matchList.appendChild(matchItem);
         while (matchList.children.length > 5) matchList.removeChild(matchList.firstChild);
     } catch (e) { }
@@ -267,7 +221,7 @@ function updateFinancials(odds, stake, expectedReturn, pureProfit) {
     try {
         document.getElementById('overlay-odds').textContent = odds;
         document.getElementById('overlay-stake').textContent = `₦${stake}`;
-        document.getElementById('overlay-return').innerHTML = `₦${expectedReturn} <span style="font-size:0.8em; opacity:0.7; font-weight:400; margin-left:4px;">(+₦${pureProfit})</span>`;
+        document.getElementById('overlay-return').innerHTML = `₦${expectedReturn}${parseFloat(pureProfit) > 0 ? ` <small>+₦${pureProfit} profit</small>` : ''}`;
     } catch (e) { }
 }
 
@@ -277,7 +231,7 @@ function addLogEntry(text) {
         if (!logEl) return;
         const entry = document.createElement('div');
         entry.className = 'log-entry';
-        entry.textContent = `> ${text}`;
+        entry.textContent = text;
         logEl.insertBefore(entry, logEl.firstChild);
         while (logEl.children.length > 5) logEl.removeChild(logEl.lastChild);
     } catch (e) { }
@@ -286,8 +240,10 @@ function addLogEntry(text) {
 // System Init
 window.addEventListener('load', () => {
     createOverlay();
-    updateOverlayStatus('Ready', 'info');
-    chrome.storage.local.get(['totalProfit'], (res) => updateOverlayTotalProfit(res.totalProfit || 0));
+    chrome.storage.local.get(['totalProfit', 'botEnabled'], (res) => {
+        updateOverlayTotalProfit(res.totalProfit || 0);
+        updateOverlayStatus(res.botEnabled ? 'Running' : 'Ready. Press Start in the extension.', res.botEnabled ? 'success' : 'info');
+    });
 });
 
 function getIframeDoc() {
@@ -357,12 +313,12 @@ async function fetchAIData() {
             for (const cmd of data.commands) {
                 if (cmd.type === 'STOP') {
                     await chrome.storage.local.set({ botEnabled: false });
-                    updateOverlayStatus('🛑 STOPPED', 'error');
-                    addLogEntry('Remote: Kill-Switch Activated');
+                    updateOverlayStatus('Stopped', 'error');
+                    addLogEntry('Stopped from the website or Telegram');
                 } else if (cmd.type === 'START') {
                     await chrome.storage.local.set({ botEnabled: true, localLossStreak: 0, streakLoss: 0 });
-                    updateOverlayStatus('🟢 RUNNING', 'success');
-                    addLogEntry('Remote: Bot Started');
+                    updateOverlayStatus('Running', 'success');
+                    addLogEntry('Started from the website or Telegram');
                 } else if (cmd.type === 'STAKE') {
                     await chrome.storage.local.set({ baseStake: cmd.value });
                     addLogEntry(`Remote: Stake ₦${cmd.value}`);
@@ -412,7 +368,7 @@ function normalizeWeek(weekStr) {
 
 function simulateHumanClick(element) {
     if (!element) return false;
-    element.style.border = "2px solid #38bdf8";
+    element.style.border = "2px solid #e0a800";
     element.dispatchEvent(new MouseEvent('click', { view: window, bubbles: true, cancelable: true }));
     element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
@@ -434,8 +390,8 @@ async function waitForVisible(doc, selector, timeoutMs) {
 
 async function triggerCircuitBreaker(reason) {
     await chrome.storage.local.set({ botEnabled: false });
-    updateOverlayStatus(`STOPPED: ${reason}`, 'error');
-    addLogEntry(`🛑 STOPPED: ${reason}`);
+    updateOverlayStatus(`Stopped: ${reason}`, 'error');
+    addLogEntry(`Stopped: ${reason}`);
 }
 
 // Settles the bet this browser actually placed, using the result of the exact round it was
@@ -488,13 +444,13 @@ async function settlePendingBet(results) {
     if (outcome === 'WIN') {
         streakLoss = 0;
         currentTotal += bet.profit;
-        addLogEntry(`WON: +₦${bet.profit.toFixed(2)}`);
+        addLogEntry(`Won +₦${bet.profit.toFixed(2)}`);
         wStrk++;
         if (wStrk > mWStrk) mWStrk = wStrk;
         lossStreak = 0;
     } else {
         currentTotal -= bet.stake;
-        addLogEntry(`LOST: -₦${bet.stake.toFixed(2)}`);
+        addLogEntry(`Lost -₦${bet.stake.toFixed(2)}`);
         wStrk = 0;
         streakLoss = parseFloat((streakLoss + bet.stake).toFixed(2));
         lossStreak++;
@@ -626,7 +582,7 @@ async function executeBets(payload) {
             const marketName = MARKETS[pending.mode] ? MARKETS[pending.mode].name : pending.mode;
             updateOverlayWeek(`${pending.week || '-'} | ₦${pending.stake} ${marketName}`);
         }
-        updateOverlayStatus('Bet placed - awaiting result', 'info');
+        updateOverlayStatus('Bet placed. Waiting for the result.', 'info');
         return;
     }
 
@@ -649,7 +605,7 @@ async function executeBets(payload) {
     const market = MARKETS[targetMode];
     if (!market) { await triggerCircuitBreaker(`Unknown mode ${targetMode}`); return; }
     if (!payload.roundId || !payload.readyWeek || normalizeWeek(payload.readyWeek) !== normalizeWeek(currentWeekStr)) {
-        updateOverlayStatus('Awaiting Signals...', 'info');
+        updateOverlayStatus('Waiting for the next pick', 'info');
         return;
     }
     // The website publishes no pick for a market when the round does not qualify.
@@ -665,9 +621,11 @@ async function executeBets(payload) {
     if (tipSide && tipRuleHere) {
         if (!payload.tipSupported) { updateOverlayStatus('Server update needed for Follow the auto tip', 'error'); return; }
         if (payload.tipCall !== tipSide) {
+            document.getElementById('matches-list').innerHTML = '';      // the last round's bet is over
+            updateFinancials("0.00", "0.00", "0.00", "0.00");
             updateOverlayWeek(currentWeekStr);
-            const said = payload.tipCall === 'PLAY' ? '🟢 PLAY' : payload.tipCall === 'WAIT' ? '🔴 WAIT' : 'No tip';
-            updateOverlayStatus(`${said} – set to bet ${tipSide} rounds only, skipping this ${market.name} round`, 'info');
+            const said = payload.tipCall === 'PLAY' ? 'The tip says PLAY.' : payload.tipCall === 'WAIT' ? 'The tip says WAIT.' : 'There is no tip.';
+            updateOverlayStatus(`${said} You bet ${tipSide} rounds only, so this ${market.name} round is skipped.`, 'info');
             return;
         }
     }
@@ -675,14 +633,14 @@ async function executeBets(payload) {
     document.getElementById('matches-list').innerHTML = '';
     updateFinancials("0.00", "0.00", "0.00", "0.00");
     updateOverlayWeek(currentWeekStr);
-    updateOverlayStatus(`Locking Targets [${targetMode}]`, 'success');
+    updateOverlayStatus(`Finding the ${market.name} pick`, 'success');
 
     let dataLoaded = false;
     for (let i = 0; i < 10; i++) {
         if (doc.querySelectorAll(SELECTORS.tableRow).length > 5) { dataLoaded = true; break; }
         await sleep(1000);
     }
-    if (!dataLoaded) { updateOverlayStatus('Timeout', 'error'); return; }
+    if (!dataLoaded) { updateOverlayStatus('The match list did not load', 'error'); return; }
 
     const selectMenu = doc.getElementById('bet-select-market');
     const marketTab = doc.querySelector(`#tabs-list-market a[data-value="${market.value}"]`);
@@ -723,9 +681,9 @@ async function executeBets(payload) {
     await markWeekHandled(currentWeekStr);
 
     if (picks.length !== market.picks) {
-        updateOverlayStatus(`Mismatch: ${picks.length}/${market.picks}`, 'error');
+        updateOverlayStatus(`Only found ${picks.length} of ${market.picks} on the page. No bet placed.`, 'error');
         const seen = Array.from(doc.querySelectorAll(`input.checkbox_bets[data-marketid="${marketValue}"]`)).slice(0, 3).map(input => input.id).join(', ');
-        addLogEntry(`Error: Targets not found/Odds disabled${seen ? ` (page has: ${seen})` : ''}`);
+        addLogEntry(`Pick not found, or its odds are closed${seen ? ` (page has: ${seen})` : ''}`);
         return;
     }
 
@@ -750,7 +708,7 @@ async function executeBets(payload) {
     if (conf.maxStake > 0 && finalStake > conf.maxStake) { await triggerCircuitBreaker(`Next stake ₦${finalStake} is above Max Stake`); return; }
     if (conf.stopLoss > 0 && currentTotal - finalStake < -conf.stopLoss) { await triggerCircuitBreaker(`Next stake ₦${finalStake} would pass Stop Loss`); return; }
 
-    updateOverlayStatus('Executing...', 'info');
+    updateOverlayStatus('Selecting the pick', 'info');
     for (const p of picks) {
         simulateHumanClick(p.element);
         addMatchToOverlay(p.target.home_team, p.target.away_team, `[${p.tag}] ${p.odds}`, 'success');
@@ -758,8 +716,8 @@ async function executeBets(payload) {
     }
 
     updateFinancials(oddsValue.toFixed(2), finalStake.toFixed(2), expectedReturn.toFixed(2), pureProfit.toFixed(2));
-    updateOverlayStatus(`Placing Bet`, 'info');
-    addLogEntry(`Stake Math: ₦${conf.baseStake} + ₦${streakLoss} lost / (${oddsValue} - 1)`);
+    updateOverlayStatus('Placing the bet', 'info');
+    addLogEntry(streakLoss > 0 ? `Stake ₦${finalStake.toFixed(2)} to win back ₦${streakLoss.toFixed(2)}` : `Stake ₦${finalStake.toFixed(2)} (base stake)`);
 
     const stakeInput = doc.querySelector(SELECTORS.stakeInput);
     const betBtn = doc.querySelector(SELECTORS.placeBetBtn);
@@ -783,8 +741,8 @@ async function executeBets(payload) {
 
     await chrome.storage.local.set({ pendingBet: { stake: finalStake, profit: pureProfit, odds: oddsValue, week: currentWeekStr, roundId: payload.roundId, mode: targetMode, placedAt: Date.now(),
         picks: picks.map(p => ({ home: p.target.home_team, away: p.target.away_team, pick: p.tag })) } });
-    updateOverlayStatus('Bet Confirmed ✅', 'success');
-    addLogEntry(`Placed: ₦${finalStake.toFixed(2)}`);
+    updateOverlayStatus('Bet confirmed', 'success');
+    addLogEntry(`Bet placed: ₦${finalStake.toFixed(2)}`);
     simulateHumanClick(closeBtn);
 }
 
