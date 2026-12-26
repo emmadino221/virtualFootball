@@ -44,9 +44,11 @@ class RoundSelectionTest(unittest.TestCase):
         return sorted(name for name, m in feed.items() if market in m["selectedMarkets"])
 
     def test_win_and_over_follow_the_prices(self):
-        feed = run([match("A", ai_confidence=60.0, over15_confidence=90.0), match("B", home=5.0, away=1.75, prediction="DRAW"),
+        feed = run([match("A", ai_confidence=60.0, over15_confidence=90.0, over_25_odds=2.08, under_25_odds=1.75), match("B", home=5.0, away=1.75, prediction="DRAW"),
                     match("C", over=1.10, under=6.5), match("D", over=1.15, under=5.0), match("E", over15_confidence=65.0)])
         self.assertEqual(len(feed), 5, "every match of the round is saved")
+        self.assertEqual(feed["A"]["prices"], {"over": 1.25, "under": 3.8, "over25": 2.08, "gg": 1.8, "ng": 1.9})
+        self.assertIsNone(feed["B"]["prices"]["over25"], "a match without an Over 2.5 price is still saved")
         self.assertEqual(self.selected(feed, "win"), ["B"])
         self.assertEqual((feed["B"]["pick"], feed["B"]["winOdds"], feed["B"]["winRule"]), ("AWAY", 1.75, "odds"))
         self.assertAlmostEqual(feed["B"]["confidence"], 100 / 1.75 / (1 / 5 + 1 / 3.4 + 1 / 1.75))

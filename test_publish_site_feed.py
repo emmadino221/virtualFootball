@@ -101,6 +101,29 @@ class BuildSnapshotTests(unittest.TestCase):
         self.assertEqual(by_id[1]["winRule"], "odds")
         self.assertIsNone(by_id[2]["winRule"])
 
+    def test_publishes_the_price_of_every_goal_market(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "matches.db"
+            connection = sqlite3.connect(database)
+            connection.execute(
+                """CREATE TABLE matches (
+                    id INTEGER PRIMARY KEY, home_team TEXT, away_team TEXT, week TEXT,
+                    prediction TEXT, prediction_gg TEXT, confidence REAL, timestamp TEXT,
+                    match_status TEXT, live_score TEXT, is_shortlisted INTEGER,
+                    over_15_odds REAL, under_15_odds REAL, over_25_odds REAL, gg_odds REAL, ng_odds REAL
+                )"""
+            )
+            row = ("ARS", "CHE", "Wk 1", "HOME", "GG", 55, "2026-11-01 08:00:00", "UPCOMING", "0 - 0", 1)
+            connection.execute("INSERT INTO matches VALUES (1,?,?,?,?,?,?,?,?,?,?,1.33,3.33,2.08,1.92,1.88)", row)
+            connection.execute("INSERT INTO matches VALUES (2,?,?,?,?,?,?,?,?,?,?,0.0,NULL,NULL,0.0,1.5)", row)
+            connection.commit()
+            connection.close()
+
+            by_id = {match["id"]: match for match in build_snapshot(database)["matches"]}
+
+        self.assertEqual(by_id[1]["prices"], {"over": 1.33, "under": 3.33, "over25": 2.08, "gg": 1.92, "ng": 1.88})
+        self.assertEqual(by_id[2]["prices"], {"over": None, "under": None, "over25": None, "gg": None, "ng": 1.5})
+
     @patch("publish_site_feed.requests.post")
     def test_signs_the_exact_snapshot_body(self, post):
         response = post.return_value

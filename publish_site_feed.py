@@ -20,6 +20,15 @@ FEED_SECRET = os.getenv("VIRTUAL_FEED_SECRET", "")
 SOURCE_ID = os.getenv("VIRTUAL_FEED_SOURCE_ID", "virtualfootball")
 PUBLISH_INTERVAL_SECONDS = int(os.getenv("VIRTUAL_FEED_INTERVAL_SECONDS", "10"))
 
+# The bookmaker's price for each goal market, as the website names them. The Win price is winOdds.
+PRICE_COLUMNS = {"over": "over_15_odds", "under": "under_15_odds", "over25": "over_25_odds", "gg": "gg_odds", "ng": "ng_odds"}
+
+
+def price(value):
+    """The saved price, or None: the collector stores 0 when the page showed none."""
+    value = float(value) if value is not None else 0.0
+    return value if math.isfinite(value) and 1 < value <= 10000 else None
+
 
 def timestamp_ms(value):
     try:
@@ -36,7 +45,7 @@ def build_snapshot(db_path=DB_PATH, source_id=SOURCE_ID, source_at=None):
     connection.row_factory = sqlite3.Row
     try:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(matches)")}
-        optional = ["home_odds", "draw_odds", "away_odds", "confidence_gg", "website_round", "website_markets", "confidence_over15", "goals15", "confidence_over25", "win_rule"]
+        optional = ["home_odds", "draw_odds", "away_odds", "confidence_gg", "website_round", "website_markets", "confidence_over15", "goals15", "confidence_over25", "win_rule", *PRICE_COLUMNS.values()]
         extra = ", ".join(name if name in columns else f"NULL AS {name}" for name in optional)
         where = "WHERE is_shortlisted = 1" if "website_markets" not in columns else "WHERE website_markets IS NOT NULL OR is_shortlisted = 1"
         rows = connection.execute(
@@ -74,6 +83,7 @@ def build_snapshot(db_path=DB_PATH, source_id=SOURCE_ID, source_at=None):
             "selectedMarkets": selected,
             "roundId": row["website_round"],
             "winOdds": win_odds,
+            "prices": {market: price(row[column]) for market, column in PRICE_COLUMNS.items()},
             "bttsConfidence": float(row["confidence_gg"]) if row["confidence_gg"] is not None else None,
             "status": status,
             "score": row["live_score"] if status == "REPORTED" else None,
