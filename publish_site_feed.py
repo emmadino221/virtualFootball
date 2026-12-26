@@ -12,6 +12,8 @@ import time
 
 import requests
 
+from price_rates import PriceRates
+
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.getenv("VIRTUAL_DB_PATH", BASE_DIR / "matches.db")).expanduser()
@@ -19,6 +21,7 @@ FEED_URL = os.getenv("VIRTUAL_FEED_URL", "")
 FEED_SECRET = os.getenv("VIRTUAL_FEED_SECRET", "")
 SOURCE_ID = os.getenv("VIRTUAL_FEED_SOURCE_ID", "virtualfootball")
 PUBLISH_INTERVAL_SECONDS = int(os.getenv("VIRTUAL_FEED_INTERVAL_SECONDS", "10"))
+RATES_INTERVAL_SECONDS = 600
 
 # The bookmaker's price for each goal market, as the website names them. The Win price is winOdds.
 PRICE_COLUMNS = {"over": "over_15_odds", "under": "under_15_odds", "over25": "over_25_odds", "gg": "gg_odds", "ng": "ng_odds"}
@@ -132,11 +135,23 @@ def main():
     if PUBLISH_INTERVAL_SECONDS < 10:
         raise ValueError("VIRTUAL_FEED_INTERVAL_SECONDS must be at least 10.")
 
+    price_rates, rates, rates_at = PriceRates(DB_PATH), None, None
     while True:
+        # The picks go out first; how often each price wins is an extra and never holds them up.
         try:
-            publish_snapshot(build_snapshot())
+            snapshot = build_snapshot()
+            if rates:
+                snapshot["rates"] = rates
+            publish_snapshot(snapshot)
         except (OSError, sqlite3.Error, requests.RequestException, ValueError) as error:
             logging.exception("Could not publish virtual football feed: %s", error)
+        if rates_at is None or time.monotonic() - rates_at >= RATES_INTERVAL_SECONDS:
+            rates_at = time.monotonic()
+            try:
+                rates = price_rates.update()
+                logging.info("Price win rates counted up to match %s.", price_rates.last_id)
+            except (sqlite3.Error, TypeError, ValueError) as error:
+                logging.exception("Could not count the price win rates: %s", error)
         time.sleep(PUBLISH_INTERVAL_SECONDS)
 
 
